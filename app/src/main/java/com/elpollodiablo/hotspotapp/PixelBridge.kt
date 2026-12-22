@@ -11,6 +11,7 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import org.json.JSONArray
 import org.json.JSONObject
+import rikka.shizuku.Shizuku
 
 class PixelBridge(private val activity: MainActivity) {
 
@@ -109,12 +110,32 @@ class PixelBridge(private val activity: MainActivity) {
         status.put("ssid", HotspotController.lastSsid ?: "")
         status.put("passphrase", HotspotController.lastPassphrase ?: "")
         status.put("mode", HotspotController.lastMode ?: "")
+        status.put("shizuku", ShizukuTether.status())
         status.put("apSsid", Prefs.hotspotSsid(app) ?: "")
         status.put("apPass", Prefs.hotspotPassphrase(app) ?: "")
         status.put("btEnabled", isBluetoothEnabled())
         status.put("lastEvent", AppState.lastEvent)
         status.put("error", HotspotController.lastError ?: "")
         return status.toString()
+    }
+
+    @JavascriptInterface
+    fun shizukuStatusJson(): String {
+        return JSONObject()
+            .put("binder", ShizukuTether.binderAlive())
+            .put("perm", ShizukuTether.permissionGranted())
+            .toString()
+    }
+
+    @JavascriptInterface
+    fun requestShizukuPermission() {
+        activity.runOnUiThread {
+            try {
+                if (ShizukuTether.binderAlive()) Shizuku.requestPermission(REQUEST_SHIZUKU)
+            } catch (e: Exception) {
+                Log.w(TAG, "requestPermission failed", e)
+            }
+        }
     }
 
     @JavascriptInterface
@@ -152,5 +173,6 @@ class PixelBridge(private val activity: MainActivity) {
 
     companion object {
         private const val TAG = "PixelBridge"
+        private const val REQUEST_SHIZUKU = 7
     }
 }

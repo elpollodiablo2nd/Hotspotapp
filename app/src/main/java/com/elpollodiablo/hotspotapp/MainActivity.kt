@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
 
@@ -22,7 +23,18 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(PixelBridge(this), "PixelBridge")
         webView.loadUrl("file:///android_asset/index.html")
         requestNeededPermissions()
+        Shizuku.addBinderReceivedListenerSticky(binderListener)
+        Shizuku.addRequestPermissionResultListener(permissionListener)
     }
+
+    override fun onDestroy() {
+        Shizuku.removeBinderReceivedListener(binderListener)
+        Shizuku.removeRequestPermissionResultListener(permissionListener)
+        super.onDestroy()
+    }
+
+    private val binderListener = Shizuku.OnBinderReceivedListener { refreshUi() }
+    private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, _ -> refreshUi() }
 
     override fun onResume() {
         super.onResume()

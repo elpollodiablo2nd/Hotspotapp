@@ -34,3 +34,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    implementation("rikka.shizuku:shizuku:13.1.5")
+    implementation("rikka.shizuku:provider:13.1.5")
+}

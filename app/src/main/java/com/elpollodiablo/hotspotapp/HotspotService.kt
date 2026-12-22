@@ -96,13 +96,37 @@ class HotspotService : Service() {
 
     private fun onTargetConnected(context: Context) {
         AppState.deviceConnected = true
+        val shizukuError = try {
+            val err = ShizukuTether.startWifiTether(context)
+            if (err == null) {
+                HotspotController.lastMode = "tethered"
+                HotspotController.lastSsid = HotspotController.systemHotspotConfig(context)?.first
+                AppState.hotspotOn = true
+                AppState.setEvent("WiFi hotspot ON via Shizuku (internet shared)")
+                updateNotification()
+                return
+            }
+            err
+        } catch (e: Exception) {
+            Log.w(TAG, "shizuku tether failed", e)
+            "shizuku error: ${e.message}"
+        }
         val ok = HotspotController.start(context)
-        if (!ok) AppState.setEvent("device connected, hotspot FAILED")
+        if (!ok) {
+            AppState.setEvent("device connected, hotspot FAILED")
+        } else if (shizukuError.isNotEmpty()) {
+            AppState.setEvent("shizuku: $shizukuError - local-only AP started")
+        }
         updateNotification()
     }
 
     private fun onTargetDisconnected(context: Context) {
         AppState.deviceConnected = false
+        try {
+            ShizukuTether.stopWifiTether(context)
+        } catch (e: Exception) {
+            Log.w(TAG, "shizuku stop failed", e)
+        }
         HotspotController.stop(context)
         AppState.setEvent("device disconnected, hotspot OFF")
         updateNotification()
