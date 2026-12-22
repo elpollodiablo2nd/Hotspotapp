@@ -10,7 +10,6 @@ import android.os.Looper
 import android.util.Log
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuBinderWrapper
-import rikka.shizuku.SystemServiceHelper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
@@ -51,20 +50,57 @@ object ShizukuTether {
     private fun tetheringManagerAsShell(context: Context): TetheringManager? {
         if (Build.VERSION.SDK_INT < 33) return null
         val tm = context.getSystemService(TetheringManager::class.java) ?: return null
-        val connectorField = TetheringManager::class.java.declaredFields.firstOrNull {
-            it.type.name.contains("ITetheringConnector")
-        } ?: return null
-        connectorField.isAccessible = true
-        val connector = connectorField.get(tm) ?: return null
-        val raw = runCatching {
-            connector.javaClass.getMethod("asBinder").invoke(connector) as IBinder
-        }.getOrNull() ?: return null
-        val wrapped = ShizukuBinderWrapper(raw)
-        val proxy = Class.forName("android.net.ITetheringConnector\$Stub")
-            .getMethod("asInterface", IBinder::class.java)
-            .invoke(null, wrapped) ?: return null
-        connectorField.set(tm, proxy)
-        return tm
+        swapConnector(tm)?.let { return it }
+        return buildManager(context)
+    }
+
+    private fun swapConnector(tm: TetheringManager): TetheringManager? {
+        return try {
+            val connectorField = TetheringManager::class.java.declaredFields.firstOrNull {
+                it.type.name.contains("ITetheringConnector")
+            } ?: return null
+            connectorField.isAccessible = true
+            val connector = connectorField.get(tm) ?: return null
+            val raw = runCatching {
+                connector.javaClass.getMethod("asBinder").invoke(connector) as IBinder
+            }.getOrNull() ?: return null
+            val proxy = wrapConnector(raw) ?: return null
+            connectorField.set(tm, proxy)
+            tm
+        } catch (e: Exception) {
+            Log.w(TAG, "connector swap failed", e)
+            null
+        }
+    }
+
+    private fun buildManager(context: Context): TetheringManager? {
+        return try {
+            val raw = Class.forName("android.os.ServiceManager")
+                .getMethod("getService", String::class.java)
+                .invoke(null, "tethering") as? IBinder ?: return null
+            val connector = wrapConnector(raw) ?: return null
+            val tmClass = Class.forName("android.net.TetheringManager")
+            val ctor = tmClass.declaredConstructors.firstOrNull {
+                it.parameterCount == 2 && it.parameterTypes[0] == Context::class.java
+            } ?: return null
+            ctor.isAccessible = true
+            ctor.newInstance(context, connector) as? TetheringManager
+        } catch (e: Exception) {
+            Log.w(TAG, "building tethering manager failed", e)
+            null
+        }
+    }
+
+    private fun wrapConnector(raw: IBinder): Any? {
+        return try {
+            val wrapped = ShizukuBinderWrapper(raw)
+            Class.forName("android.net.ITetheringConnector\$Stub")
+                .getMethod("asInterface", IBinder::class.java)
+                .invoke(null, wrapped)
+        } catch (e: Exception) {
+            Log.w(TAG, "wrapping tethering binder failed", e)
+            null
+        }
     }
 
     /** Returns null on success, an error message otherwise. Blocks up to [timeoutMs] for the result. */
@@ -77,7 +113,7 @@ object ShizukuTether {
         } catch (e: Exception) {
             Log.w(TAG, "wrapping tethering service failed", e)
             null
-        } ?: return "cannot wrap tethering service"
+        } ?: return "cannot access tethering service as shell"
         val latch = CountDownLatch(1)
         var result = -1
         val callback = object : TetheringManager.StartTetheringCallback {
@@ -96,8 +132,15 @@ object ShizukuTether {
         val executor = Executor { command -> Handler(Looper.getMainLooper()).post(command) }
         return try {
             tm.startTethering(request, executor, callback)
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
-            if (result == 0) null else "tethering failed (code $result)"
+            val completed = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+            when {
+                !completed -> "tethering start timed out"
+                result == 0 -> {
+                    Prefs.setTetherOwned(context, true)
+                    null
+                }
+                else -> "tethering failed (code $result)"
+            }
         } catch (e: Exception) {
             Log.w(TAG, "startTethering failed", e)
             e.message ?: e.javaClass.simpleName
@@ -105,8 +148,14 @@ object ShizukuTether {
     }
 
     fun stopWifiTether(context: Context) {
+        if (!Prefs.tetherOwned(context)) return
+        val tm = try {
+            tetheringManagerAsShell(context)
+        } catch (e: Exception) {
+            Log.w(TAG, "wrapping tethering service failed", e)
+            null
+        } ?: return
         try {
-            val tm = tetheringManagerAsShell(context) ?: return
             val request = TetheringManager.TetheringRequest.Builder(TetheringManager.TETHERING_WIFI).build()
             val executor = Executor { command -> Handler(Looper.getMainLooper()).post(command) }
             for (method in TetheringManager::class.java.methods.filter { it.name == "stopTethering" }) {
@@ -122,6 +171,7 @@ object ShizukuTether {
                 }.toTypedArray()
                 try {
                     method.invoke(tm, *args)
+                    Prefs.setTetherOwned(context, false)
                     return
                 } catch (e: Exception) {
                     Log.w(TAG, "stopTethering variant ${method.parameterTypes.joinToString(",") { it.simpleName }} failed", e)

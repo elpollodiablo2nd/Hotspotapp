@@ -46,17 +46,23 @@ OEM/system-signed builds — the UI then shows `tethered hotspot ON (internet sh
 otherwise starts a **local-only** hotspot, which gives clients a Wi-Fi link to the phone but
 no internet routing — the UI marks this as `[LOCAL-ONLY: NO INTERNET]`. For the car/Android
 Auto use case the local-only link is usually enough (the phone keeps its own mobile data);
-if the client device itself needs internet, enable the system hotspot manually via
-**OPEN WI-FI PANEL**.
+if the client device itself needs internet, set up Shizuku (below) or enable the system
+hotspot manually via **OPEN WI-FI PANEL**.
 
-## Real internet-sharing hotspot via Shizuku (optional, for locked bootloaders)
+## Real internet-sharing hotspot via Shizuku (required for internet sharing; no root)
 
-Starting the full tethered hotspot requires `TETHER_PRIVILEGED`, which normal apps don't get.
-The app therefore integrates [Shizuku](https://github.com/RikkaApps/Shizuku): when MY_CAR's
+**The app cannot by itself enable internet sharing on a stock phone.** Starting the full
+tethered hotspot requires `TETHER_PRIVILEGED`, which normal apps don't get — every app-only
+path either is blocked by the system or starts a local-only hotspot without internet routing.
+Real internet sharing requires one of: **Shizuku** (setup below, no root), a rooted device, or
+a system-signed build of this app.
+
+The app integrates [Shizuku](https://github.com/RikkaApps/Shizuku): when MY_CAR's
 Bluetooth connects (i.e. when wireless Android Auto starts), the app first tries to start the
 **real Wi-Fi hotspot with internet** through Shizuku — Shizuku forwards the tethering binder
 call as the shell user, which holds `TETHER_PRIVILEGED`, so no root is needed. If Shizuku is not
-running or denies permission, the app falls back to the local-only hotspot described above.
+running or denies permission, the app falls back to the local-only hotspot described above and
+shows the Shizuku error in the UI status line.
 
 Setup once:
 1. Install **Shizuku 13.6.0 from GitHub releases** (the Play version is older and does not

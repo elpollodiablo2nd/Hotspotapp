@@ -15,11 +15,13 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
+import java.util.concurrent.Executors
 
 class HotspotService : Service() {
 
     private var btReceiver: BroadcastReceiver? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val worker = Executors.newSingleThreadExecutor()
 
     override fun onCreate() {
         super.onCreate()
@@ -65,6 +67,7 @@ class HotspotService : Service() {
             Log.w(TAG, "unregister receiver failed", e)
         }
         btReceiver = null
+        worker.shutdown()
         releaseWakeLock()
         super.onDestroy()
     }
@@ -76,8 +79,10 @@ class HotspotService : Service() {
                 val target = Prefs.targetAddress(context) ?: return
                 if (device.address != target) return
                 when (intent.action) {
-                    BluetoothDevice.ACTION_ACL_CONNECTED -> onTargetConnected(context)
-                    BluetoothDevice.ACTION_ACL_DISCONNECTED -> onTargetDisconnected(context)
+                    BluetoothDevice.ACTION_ACL_CONNECTED ->
+                        onTargetConnected(this@HotspotService.applicationContext)
+                    BluetoothDevice.ACTION_ACL_DISCONNECTED ->
+                        onTargetDisconnected(this@HotspotService.applicationContext)
                 }
             }
         }
@@ -96,6 +101,10 @@ class HotspotService : Service() {
 
     private fun onTargetConnected(context: Context) {
         AppState.deviceConnected = true
+        worker.execute { handleTargetConnected(context) }
+    }
+
+    private fun handleTargetConnected(context: Context) {
         val shizukuError = try {
             val err = ShizukuTether.startWifiTether(context)
             if (err == null) {
@@ -111,17 +120,29 @@ class HotspotService : Service() {
             Log.w(TAG, "shizuku tether failed", e)
             "shizuku error: ${e.message}"
         }
-        val ok = HotspotController.start(context)
-        if (!ok) {
-            AppState.setEvent("device connected, hotspot FAILED")
-        } else if (shizukuError.isNotEmpty()) {
-            AppState.setEvent("shizuku: $shizukuError - local-only AP started")
+        HotspotController.start(context) { ok ->
+            if (!ok) {
+                if (shizukuError.isNotEmpty()) {
+                    HotspotController.lastError =
+                        listOfNotNull(HotspotController.lastError, shizukuError).joinToString(" | ")
+                }
+                AppState.setEvent("device connected, hotspot FAILED")
+            } else if (shizukuError.isNotEmpty() &&
+                (HotspotController.lastMode == "local-only" || HotspotController.lastMode == "legacy-ap")
+            ) {
+                HotspotController.lastError = shizukuError
+                AppState.setEvent("shizuku: $shizukuError - local-only AP started")
+            }
+            updateNotification()
         }
-        updateNotification()
     }
 
     private fun onTargetDisconnected(context: Context) {
         AppState.deviceConnected = false
+        worker.execute { handleTargetDisconnected(context) }
+    }
+
+    private fun handleTargetDisconnected(context: Context) {
         try {
             ShizukuTether.stopWifiTether(context)
         } catch (e: Exception) {

@@ -10,6 +10,8 @@ object Prefs {
     private const val KEY_AP_SSID = "ap_ssid"
     private const val KEY_AP_PASS = "ap_pass"
     private const val KEY_AP_CUSTOM = "ap_custom"
+    private const val KEY_TETHER_OWNED = "tether_owned"
+    private const val KEY_LEGACY_AP_OWNED = "legacy_ap_owned"
 
     private fun sp(context: Context) =
         context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -50,4 +52,18 @@ object Prefs {
 
     fun apCustom(context: Context): Boolean =
         sp(context).getBoolean(KEY_AP_CUSTOM, false)
+
+    fun tetherOwned(context: Context): Boolean =
+        sp(context).getBoolean(KEY_TETHER_OWNED, false)
+
+    fun setTetherOwned(context: Context, value: Boolean) {
+        sp(context).edit().putBoolean(KEY_TETHER_OWNED, value).apply()
+    }
+
+    fun legacyApOwned(context: Context): Boolean =
+        sp(context).getBoolean(KEY_LEGACY_AP_OWNED, false)
+
+    fun setLegacyApOwned(context: Context, value: Boolean) {
+        sp(context).edit().putBoolean(KEY_LEGACY_AP_OWNED, value).apply()
+    }
 }

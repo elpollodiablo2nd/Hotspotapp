@@ -17,9 +17,13 @@ object HotspotController {
 
     private const val TETHERING_WIFI = 0
     private const val TETHER_ERROR_NO_ERROR = 0
+    private const val TETHER_START_TIMEOUT_MS = 10_000L
 
     @Volatile
     private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
+
+    @Volatile
+    private var pendingStartResult: ((Boolean) -> Unit)? = null
 
     @Volatile
     var lastSsid: String? = null
@@ -32,6 +36,8 @@ object HotspotController {
 
     @Volatile
     var lastError: String? = null
+
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun wifiManager(context: Context): WifiManager =
         context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -46,19 +52,23 @@ object HotspotController {
         }
     }
 
-    fun start(context: Context): Boolean {
+    fun start(context: Context, onResult: (Boolean) -> Unit) {
         if (isOn(context)) {
             AppState.hotspotOn = true
-            return true
+            lastMode = "external"
+            AppState.setEvent("hotspot already ON (not started by app)")
+            onResult(true)
+            return
         }
         lastError = null
-        if (tryStartTethering(context)) {
-            return true
+        if (tryStartTethering(context, onResult)) {
+            return
         }
-        return startLocalOnlyChain(context)
+        startLocalOnlyChain(context, onResult)
     }
 
     fun stop(context: Context) {
+        pendingStartResult = null
         try {
             reservation?.close()
         } catch (e: Exception) {
@@ -71,14 +81,20 @@ object HotspotController {
         } catch (e: Exception) {
             Log.w(TAG, "cancelLocalOnlyHotspotRequest failed", e)
         }
-        try {
-            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            cm.javaClass.getMethod("stopTethering", Int::class.javaPrimitiveType)
-                .invoke(cm, TETHERING_WIFI)
-        } catch (e: Exception) {
-            Log.w(TAG, "stopTethering failed", e)
+        if (Prefs.tetherOwned(context)) {
+            try {
+                val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                cm.javaClass.getMethod("stopTethering", Int::class.javaPrimitiveType)
+                    .invoke(cm, TETHERING_WIFI)
+                Prefs.setTetherOwned(context, false)
+            } catch (e: Exception) {
+                Log.w(TAG, "stopTethering failed", e)
+            }
         }
-        setApEnabledLegacy(context, false)
+        if (Prefs.legacyApOwned(context)) {
+            setApEnabledLegacy(context, false)
+            Prefs.setLegacyApOwned(context, false)
+        }
         lastMode = null
         AppState.hotspotOn = false
     }
@@ -96,7 +112,7 @@ object HotspotController {
         }
     }
 
-    private fun tryStartTethering(context: Context): Boolean {
+    private fun tryStartTethering(context: Context, onResult: (Boolean) -> Unit): Boolean {
         return try {
             val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val method = cm.javaClass.getMethod(
@@ -106,20 +122,33 @@ object HotspotController {
                 ResultReceiver::class.java,
                 Handler::class.java
             )
-            val receiver = object : ResultReceiver(Handler(Looper.getMainLooper())) {
+            var delivered = false
+            val receiver = object : ResultReceiver(mainHandler) {
                 override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                    if (delivered) return
+                    delivered = true
                     if (resultCode == TETHER_ERROR_NO_ERROR) {
+                        Prefs.setTetherOwned(context, true)
                         lastMode = "tethered"
                         AppState.hotspotOn = true
                         AppState.setEvent("tethered hotspot ON (internet shared)")
+                        onResult(true)
                     } else {
                         lastError = "tethering unavailable (code $resultCode), using local-only"
                         Log.w(TAG, "startTethering failed code=$resultCode, falling back to local-only")
-                        startLocalOnlyChain(context)
+                        startLocalOnlyChain(context, onResult)
                     }
                 }
             }
-            method.invoke(cm, TETHERING_WIFI, false, receiver, Handler(Looper.getMainLooper()))
+            method.invoke(cm, TETHERING_WIFI, false, receiver, mainHandler)
+            mainHandler.postDelayed({
+                if (!delivered) {
+                    delivered = true
+                    lastError = "tethering start timed out, using local-only"
+                    Log.w(TAG, "startTethering timed out, falling back to local-only")
+                    startLocalOnlyChain(context, onResult)
+                }
+            }, TETHER_START_TIMEOUT_MS)
             true
         } catch (e: Exception) {
             Log.w(TAG, "startTethering reflection failed", e)
@@ -127,56 +156,74 @@ object HotspotController {
         }
     }
 
-    private fun startLocalOnlyChain(context: Context): Boolean {
+    private fun startLocalOnlyChain(context: Context, onResult: (Boolean) -> Unit) {
         val errors = mutableListOf<String>()
+        pendingStartResult = onResult
+        var requestSubmitted = false
         if (Prefs.apCustom(context)) {
             val ssid = Prefs.hotspotSsid(context)
             if (!ssid.isNullOrEmpty()) {
                 try {
                     startLocalOnlyWithConfig(context, ssid, Prefs.hotspotPassphrase(context) ?: "")
                     lastMode = "local-only"
-                    return true
+                    requestSubmitted = true
                 } catch (e: Exception) {
                     errors += "custom AP: ${e.message ?: e.javaClass.simpleName}"
                     Log.w(TAG, "custom AP start failed", e)
                 }
             }
         }
-        try {
-            if (startWithSystemConfig(context)) {
+        if (!requestSubmitted) {
+            try {
+                if (startWithSystemConfig(context)) {
+                    lastMode = "local-only"
+                    requestSubmitted = true
+                }
+            } catch (e: Exception) {
+                errors += "system AP config: ${e.message ?: e.javaClass.simpleName}"
+                Log.w(TAG, "system AP config start failed", e)
+            }
+        }
+        if (!requestSubmitted) {
+            val (ssid, passphrase) = ensureApConfig(context)
+            try {
+                startLocalOnlyWithConfig(context, ssid, passphrase)
                 lastMode = "local-only"
-                return true
-            }
-        } catch (e: Exception) {
-            errors += "system AP config: ${e.message ?: e.javaClass.simpleName}"
-            Log.w(TAG, "system AP config start failed", e)
-        }
-        val (ssid, passphrase) = ensureApConfig(context)
-        try {
-            startLocalOnlyWithConfig(context, ssid, passphrase)
-            lastMode = "local-only"
-            return true
-        } catch (e: Exception) {
-            errors += "generated AP: ${e.message ?: e.javaClass.simpleName}"
-            Log.w(TAG, "generated AP start failed", e)
-        }
-        return try {
-            startLocalOnlyDefault(context)
-            lastMode = "local-only"
-            lastError = null
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "default local-only hotspot failed, trying legacy AP toggle", e)
-            if (setApEnabledLegacy(context, true)) {
-                lastMode = "legacy-ap"
-                AppState.hotspotOn = true
-                true
-            } else {
-                AppState.hotspotOn = false
-                lastError = "hotspot start failed (${errors.joinToString("; ")})"
-                false
+                requestSubmitted = true
+            } catch (e: Exception) {
+                errors += "generated AP: ${e.message ?: e.javaClass.simpleName}"
+                Log.w(TAG, "generated AP start failed", e)
             }
         }
+        if (!requestSubmitted) {
+            try {
+                startLocalOnlyDefault(context)
+                lastMode = "local-only"
+                requestSubmitted = true
+            } catch (e: Exception) {
+                Log.w(TAG, "default local-only hotspot failed, trying legacy AP toggle", e)
+            }
+        }
+        if (requestSubmitted) {
+            return
+        }
+        pendingStartResult = null
+        if (setApEnabledLegacy(context, true)) {
+            Prefs.setLegacyApOwned(context, true)
+            lastMode = "legacy-ap"
+            AppState.hotspotOn = true
+            onResult(true)
+        } else {
+            AppState.hotspotOn = false
+            lastError = "hotspot start failed (${errors.joinToString("; ")})"
+            onResult(false)
+        }
+    }
+
+    private fun deliverStartResult(ok: Boolean) {
+        val result = pendingStartResult ?: return
+        pendingStartResult = null
+        result(ok)
     }
 
     private fun ensureApConfig(context: Context): Pair<String, String> {
@@ -199,7 +246,7 @@ object HotspotController {
     @Suppress("DEPRECATION")
     private fun startLocalOnlyDefault(context: Context) {
         val wm = wifiManager(context)
-        wm.startLocalOnlyHotspot(callback, Handler(Looper.getMainLooper()))
+        wm.startLocalOnlyHotspot(callback, mainHandler)
     }
 
     private fun startWithSystemConfig(context: Context): Boolean {
@@ -247,7 +294,7 @@ object HotspotController {
     private fun startWithExistingConfig(context: Context, config: Any) {
         val wm = wifiManager(context)
         val configClass = Class.forName("android.net.wifi.SoftApConfiguration")
-        val executor = Executor { command -> Handler(Looper.getMainLooper()).post(command) }
+        val executor = Executor { command -> mainHandler.post(command) }
         val method = wm.javaClass.getMethod(
             "startLocalOnlyHotspot",
             configClass,
@@ -306,6 +353,7 @@ object HotspotController {
             lastPassphrase = passphrase
             AppState.hotspotOn = true
             AppState.setEvent("local-only hotspot ON" + (ssid?.let { " [$it]" } ?: "") + " (no internet sharing)")
+            deliverStartResult(true)
         }
 
         override fun onStopped() {
@@ -319,6 +367,7 @@ object HotspotController {
             AppState.hotspotOn = false
             lastError = "local-only hotspot failed (reason $reason)"
             AppState.setEvent("hotspot FAILED ($reason)")
+            deliverStartResult(false)
         }
     }
 }
