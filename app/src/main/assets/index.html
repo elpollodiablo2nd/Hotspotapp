@@ -4,17 +4,54 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hotspot Link</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M0 0h24v3.428H0z' fill='%23FFD800'/%3E%3Cpath d='M0 3.428h3.428v3.428H0zM10.286 3.428h3.428v3.428h-3.428zM20.572 3.428H24v3.428h-3.428z' fill='%23FFD800'/%3E%3Cpath d='M0 6.856h3.428v3.428H0zM10.286 6.856h3.428v3.428h-3.428zM20.572 6.856H24v3.428h-3.428z' fill='%23FFAF00'/%3E%3Cpath d='M3.428 10.258h17.144v3.428H3.428z' fill='%23FF8205'/%3E%3Cpath d='M3.428 13.686h3.429v3.428H3.428zM10.286 13.686h3.429v3.428h-3.429zM17.142 13.686h3.43v3.428h-3.43z' fill='%23FA500F'/%3E%3Cpath d='M0 17.114h10.286v3.428H0zM13.714 17.114H24v3.428h-10.286z' fill='%23E10500'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M0 0h24v3.428H0z' fill='%23FFD800'/%3E%3Cpath d='M0 3.428h3.428v3.428H0zM10.286 3.428h3.428v3.428h-3.428zM20.572 3.428H24v3.428h-3.428z' fill='%23FFD800'/%3E%3Cpath d='M0 6.856h3.428v3.428H0zM10.286 6.856h3.428v3.428h-3.428zM20.572 6.856H24v3.428H24z' fill='%23FFAF00'/%3E%3Cpath d='M3.428 10.258h17.144v3.428H3.428z' fill='%23FF8205'/%3E%3Cpath d='M3.428 13.686h3.429v3.428H3.428zM10.286 13.686h3.429v3.428h-3.429zM17.142 13.686h3.43v3.428h-3.43z' fill='%23FA500F'/%3E%3Cpath d='M0 17.114h10.286v3.428H0zM13.714 17.114H24v3.428h-10.286z' fill='%23E10500'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="pixel-base.css">
 <style>
-    .wrap { max-width: 720px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
-    header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
-    header h1 { font-size: 1.5rem; line-height: 1.5; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: flex; flex-direction: column; gap: 1.5rem; }
+    header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    header h1 { font-size: 1.4rem; line-height: 1.5; }
+    .card-title {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 0.8rem;
+        color: var(--ink);
+        border-bottom: 4px solid var(--ink);
+        padding-bottom: 0.75rem;
+        margin-bottom: 1rem;
+        letter-spacing: 1px;
+    }
     main.card { display: flex; flex-direction: column; gap: 1rem; }
-    .row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+    .screen { width: 100%; }
+    .screen .expr { font-size: 2.2rem; line-height: 1.25; text-align: center; word-break: break-word; }
+    .screen .expr.expr-good { color: var(--m-yellow); text-shadow: 0 0 14px rgba(255, 216, 0, 0.55), 4px 4px 0 var(--m-red); }
+    .screen .expr.expr-warn { color: var(--m-orange); text-shadow: 0 0 14px rgba(255, 130, 5, 0.55), 4px 4px 0 var(--m-red); }
+    .screen .expr.expr-bad { color: var(--m-red); text-shadow: 0 0 14px rgba(225, 5, 0, 0.55), 4px 4px 0 #000; }
+    .mode-line, .ap-line, .target-line {
+        font-size: 1.25rem;
+        color: var(--cream);
+        text-align: center;
+        word-break: break-word;
+        line-height: 1.4;
+    }
+    .mode-line { color: var(--m-amber); font-weight: bold; }
+    .stat-value.ok { color: var(--m-yellow); }
+    .stat-value.bad { color: var(--m-red); }
+    .error-line {
+        display: none;
+        background: var(--m-red);
+        color: var(--cream);
+        border: 4px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+        padding: 0.9rem 1.25rem;
+        font-family: 'Press Start 2P', monospace;
+        font-size: 0.6rem;
+        line-height: 1.8;
+        word-break: break-word;
+    }
+    .event-line { font-size: 1.15rem; opacity: 0.75; word-break: break-word; }
+    .row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: stretch; }
     .row select { flex: 1 1 220px; min-width: 0; }
     select.pixel {
         font-family: 'VT323', monospace;
@@ -26,13 +63,39 @@
         box-shadow: inset 4px 4px 0 rgba(0, 0, 0, 0.12);
         outline: none;
     }
-    #statusExpr { font-size: 1.5rem; text-align: center; word-break: break-word; }
-    .hint { font-size: 1.15rem; opacity: 0.75; word-break: break-word; }
-    footer { margin-top: 1.25rem; text-align: center; font-size: 1.05rem; opacity: 0.6; }
-    button.small { font-size: 0.55rem; padding: 0.8rem 1rem; }
     #apSsid, #apPass { font-size: 1.3rem; flex: 1 1 130px; min-width: 0; }
-    .stat-value.ok { color: var(--m-yellow); }
-    .stat-value.bad { color: var(--m-red); }
+    button.small { font-size: 0.55rem; padding: 0.8rem 1rem; }
+    .step-label {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 0.6rem;
+        color: var(--ink);
+        margin-bottom: 0.5rem;
+        line-height: 1.7;
+    }
+    .steps { list-style: none; display: flex; flex-direction: column; gap: 0.6rem; }
+    .steps li { font-size: 1.3rem; line-height: 1.35; padding-left: 1.4rem; position: relative; }
+    .steps li::before { content: "\25B8"; position: absolute; left: 0; color: var(--m-red); }
+    .steps li b { font-family: 'Press Start 2P', monospace; font-size: 0.6rem; line-height: 1.8; }
+    .note {
+        background: var(--m-yellow);
+        border: 4px solid var(--ink);
+        box-shadow: 4px 4px 0 var(--ink);
+        padding: 0.9rem 1.25rem;
+        font-size: 1.2rem;
+        line-height: 1.4;
+    }
+    .shizuku-hint { font-size: 1.2rem; line-height: 1.4; padding: 0.75rem 1rem; border: 4px solid var(--ink); }
+    .shizuku-hint.ok { background: var(--m-yellow); color: var(--ink); }
+    .shizuku-hint.warn { background: var(--m-orange); color: var(--ink); }
+    footer { text-align: center; font-size: 1.15rem; opacity: 0.9; line-height: 1.5; }
+    footer .chonck { width: 2.6rem; height: auto; vertical-align: -0.55rem; margin: 0 0.2rem; }
+    footer a { color: var(--m-orange); }
+    .tagline { text-align: center; font-size: 1.05rem; opacity: 0.6; }
+    @media (max-width: 640px) {
+        .screen .expr { font-size: 1.7rem; }
+        header h1 { font-size: 1.1rem; }
+        .row > button { flex: 1 1 100%; }
+    }
 </style>
 </head>
 <body>
@@ -40,48 +103,71 @@
     <header>
         <img src="mistral-m.svg" class="logo-m" alt="M">
         <h1>HOTSPOT<br>LINK</h1>
-        <span class="badge">BT -&gt; AP</span>
+        <span class="badge">BT -&gt; WI-FI AP</span>
     </header>
 
     <main class="card">
+        <div class="card-title">STATUS</div>
         <div class="screen">
             <div class="expr" id="statusExpr">BOOTING<span class="cursor"></span></div>
             <div class="stats">
-                <div class="stat-item"><div class="stat-value" id="stDevice">-</div><div class="stat-label">DEVICE</div></div>
+                <div class="stat-item"><div class="stat-value" id="stListener">-</div><div class="stat-label">LISTENER</div></div>
                 <div class="stat-item"><div class="stat-value" id="stBt">-</div><div class="stat-label">BT LINK</div></div>
                 <div class="stat-item"><div class="stat-value" id="stAp">-</div><div class="stat-label">HOTSPOT</div></div>
                 <div class="stat-item"><div class="stat-value" id="stShizuku">-</div><div class="stat-label">SHIZUKU</div></div>
             </div>
-            <div class="stat-label" id="apLine">AP: -</div>
+            <div class="target-line" id="targetLine">TARGET: -</div>
+            <div class="mode-line" id="modeLine">MODE: -</div>
+            <div class="ap-line" id="apLine">AP: -</div>
         </div>
+        <div class="error-line" id="errorLine"></div>
+        <p class="event-line" id="eventLine">...</p>
+    </main>
 
+    <main class="card">
+        <div class="card-title">SETUP</div>
         <div class="feedback" id="feedback"></div>
 
+        <div class="step-label">1 - PICK YOUR CAR / BLUETOOTH DEVICE</div>
         <div class="row">
             <select id="deviceSelect" class="pixel"></select>
-            <button id="saveBtn" class="btn-alt">SAVE</button>
+            <button id="saveBtn" class="btn-alt">SAVE DEVICE</button>
         </div>
 
+        <div class="step-label">2 - HOTSPOT NAME + PASSWORD (OPTIONAL - BLANK REUSES YOUR SYSTEM HOTSPOT SETTINGS)</div>
         <div class="row">
             <input id="apSsid" class="pixel" placeholder="HOTSPOT NAME">
             <input id="apPass" class="pixel" placeholder="PASSWORD">
             <button id="apSaveBtn" class="btn-alt">SET AP</button>
         </div>
 
+        <div class="step-label">3 - START THE LISTENER (RESTARTS AUTOMATICALLY AFTER REBOOT)</div>
         <div class="row">
             <button id="startBtn" class="btn-primary">START LISTENING</button>
             <button id="stopBtn" class="btn-alt">STOP</button>
         </div>
 
+        <div class="shizuku-hint warn" id="shizukuHint">CHECKING SHIZUKU...</div>
         <div class="row">
-            <button id="wifiBtn" class="btn-alt small">OPEN WI-FI PANEL</button>
             <button id="shizukuBtn" class="btn-alt small" style="display:none">GRANT SHIZUKU PERMISSION</button>
+            <button id="wifiBtn" class="btn-alt small">OPEN WI-FI PANEL</button>
         </div>
-
-        <p class="hint" id="eventLine">...</p>
     </main>
 
-    <footer>HOTSPOT ON WHEN THE SAVED BLUETOOTH DEVICE CONNECTS - OFF WHEN IT DISCONNECTS - AP NAME/PASS SHOWN IN THE SCREEN</footer>
+    <main class="card">
+        <div class="card-title">HOW IT WORKS</div>
+        <ul class="steps">
+            <li>WHEN THE SAVED BT DEVICE <b>CONNECTS</b>, THE APP TRIES, IN ORDER:</li>
+            <li><b>1.</b> REAL HOTSPOT WITH INTERNET VIA <b>SHIZUKU</b> (ANDROID 13+, SHIZUKU RUNNING + GRANTED)</li>
+            <li><b>2.</b> SYSTEM TETHERING - ONLY WORKS ON SOME PHONES</li>
+            <li><b>3.</b> LOCAL-ONLY HOTSPOT - WI-FI LINK TO THE PHONE, <b>NO INTERNET</b></li>
+            <li>ON <b>DISCONNECT</b>, THE APP STOPS ONLY HOTSPOTS IT STARTED ITSELF. ONE YOU ENABLED MANUALLY IS LEFT ALONE (SHOWN AS <b>EXTERNAL</b>).</li>
+        </ul>
+        <p class="note">NO SHIZUKU = NO INTERNET SHARING. REAL INTERNET SHARING NEEDS SHIZUKU, ROOT, OR A SYSTEM-SIGNED BUILD OF THIS APP.</p>
+    </main>
+
+    <p class="tagline">BT CONNECT -&gt; HOTSPOT ON - BT DISCONNECT -&gt; HOTSPOT OFF (ONLY WHAT THE APP STARTED)</p>
+    <footer>coded with <img class="chonck" src="chonck.svg" alt="Le chonck pixel sprite"> <b>Le chonck</b> from <a href="https://mistral.ai">Mistral AI</a></footer>
 </div>
 
 <script>
@@ -95,6 +181,12 @@
         fb.className = 'feedback visible ' + (ok ? 'correct' : 'wrong');
         if (fbTimer) clearTimeout(fbTimer);
         fbTimer = setTimeout(function () { fb.className = 'feedback'; }, 4000);
+    }
+
+    function stat(id, text, cls) {
+        var el = $(id);
+        el.textContent = text;
+        el.className = 'stat-value' + (cls ? ' ' + cls : '');
     }
 
     function loadDevices() {
@@ -124,37 +216,75 @@
         }
     }
 
+    var MODE_TEXT = {
+        'tethered': 'MODE: TETHERED - REAL HOTSPOT, INTERNET SHARED',
+        'local-only': 'MODE: LOCAL-ONLY - WI-FI LINK ONLY, NO INTERNET',
+        'legacy-ap': 'MODE: LEGACY AP - BEST EFFORT, INTERNET NOT GUARANTEED',
+        'external': 'MODE: EXTERNAL - ALREADY ON, NOT STARTED BY APP (APP WON\'T STOP IT)'
+    };
+
     function render(s) {
-        var dev = $('stDevice'), bt = $('stBt'), ap = $('stAp');
-        dev.textContent = s.targetName ? String(s.targetName).toUpperCase().slice(0, 12) : 'NONE';
-        dev.className = 'stat-value' + (s.targetName ? ' ok' : ' bad');
-        bt.textContent = !s.btEnabled ? 'OFF' : (s.deviceConnected ? 'LINKED' : 'IDLE');
-        bt.className = 'stat-value' + (s.deviceConnected ? ' ok' : '');
-        ap.textContent = s.hotspotOn ? 'ON' : 'OFF';
-        ap.className = 'stat-value' + (s.hotspotOn ? ' ok' : ' bad');
+        var on = !!s.hotspotOn;
+        var mode = s.mode || '';
+
+        stat('stListener', s.listening ? 'ON' : 'OFF', s.listening ? 'ok' : 'bad');
+        stat('stBt', !s.btEnabled ? 'OFF' : (s.deviceConnected ? 'LINKED' : 'IDLE'),
+            !s.btEnabled ? 'bad' : (s.deviceConnected ? 'ok' : ''));
+        stat('stAp', on ? 'ON' : 'OFF', on ? 'ok' : 'bad');
+
         var sz = null;
         try { sz = JSON.parse(PixelBridge.shizukuStatusJson() || 'null'); } catch (e) { sz = null; }
-        var stz = $('stShizuku');
+        var szText = 'OFF', szOk = false;
         if (sz) {
-            stz.textContent = !sz.binder ? 'OFF' : (sz.perm ? 'READY' : 'PERM?');
-            stz.className = 'stat-value' + ((sz.binder && sz.perm) ? ' ok' : ' bad');
-            $('shizukuBtn').style.display = (sz.binder && !sz.perm) ? '' : 'none';
+            szText = !sz.binder ? 'OFF' : (sz.perm ? 'READY' : 'PERM?');
+            szOk = !!(sz.binder && sz.perm);
         }
-        var expr = $('statusExpr');
-        if (!s.listening) expr.innerHTML = 'STANDBY<span class="cursor"></span>';
-        else if (s.deviceConnected && s.hotspotOn && s.mode === 'tethered') expr.innerHTML = 'SHARING WIFI<span class="cursor"></span>';
-        else if (s.deviceConnected && s.hotspotOn) expr.innerHTML = 'HOTSPOT ON<span class="cursor"></span>';
-        else if (s.deviceConnected) expr.innerHTML = 'BT LINKED<span class="cursor"></span>';
-        else expr.innerHTML = 'WAITING BT<span class="cursor"></span>';
-        var ap = $('apLine');
-        if (s.hotspotOn && s.mode === 'tethered') ap.textContent = 'INTERNET SHARED' + (s.ssid ? '  [' + s.ssid + ']' : '');
-        else if (s.hotspotOn && s.ssid) ap.textContent = 'AP: ' + s.ssid + (s.passphrase ? '  PASS: ' + s.passphrase : '') + (s.mode === 'local-only' ? '  [LOCAL-ONLY: NO INTERNET]' : '');
-        else if (s.apSsid) ap.textContent = 'AP CFG: ' + s.apSsid + (s.apPass ? '  PASS: ' + s.apPass : '');
-        else ap.textContent = 'AP: -';
-        var line = s.lastEvent || '';
-        if (s.ssid) line += ' | SSID: ' + s.ssid;
-        if (s.error) line += ' | ERR: ' + s.error;
-        $('eventLine').textContent = line;
+        stat('stShizuku', szText, szOk ? 'ok' : 'bad');
+        $('shizukuBtn').style.display = (sz && sz.binder && !sz.perm) ? '' : 'none';
+
+        var hint = $('shizukuHint');
+        if (!sz || !sz.binder) {
+            hint.textContent = 'SHIZUKU NOT RUNNING - REAL INTERNET SHARING UNAVAILABLE. START SHIZUKU VIA WIRELESS DEBUGGING, THEN GRANT PERMISSION HERE. WITHOUT IT THE HOTSPOT IS LOCAL-ONLY.';
+            hint.className = 'shizuku-hint warn';
+        } else if (!sz.perm) {
+            hint.textContent = 'SHIZUKU DETECTED - TAP GRANT SHIZUKU PERMISSION TO ENABLE REAL INTERNET SHARING.';
+            hint.className = 'shizuku-hint warn';
+        } else {
+            hint.textContent = 'SHIZUKU READY - BT CONNECT WILL START A REAL HOTSPOT WITH INTERNET.';
+            hint.className = 'shizuku-hint ok';
+        }
+
+        var expr = $('statusExpr'), cls = 'expr', text;
+        if (!s.listening) { text = 'STANDBY'; }
+        else if (on && mode === 'tethered') { text = 'SHARING INTERNET'; cls += ' expr-good'; }
+        else if (on && mode === 'local-only') { text = 'LOCAL ONLY'; cls += ' expr-warn'; }
+        else if (on && mode === 'legacy-ap') { text = 'LEGACY AP'; cls += ' expr-warn'; }
+        else if (on && mode === 'external') { text = 'EXTERNAL AP'; cls += ' expr-warn'; }
+        else if (on) { text = 'HOTSPOT ON'; cls += ' expr-good'; }
+        else if (s.deviceConnected) { text = 'BT LINKED'; }
+        else { text = 'WAITING BT'; }
+        expr.className = cls;
+        expr.innerHTML = text + '<span class="cursor"></span>';
+
+        $('targetLine').textContent = s.targetName ? ('TARGET: ' + s.targetName) : 'TARGET: NONE - PICK A DEVICE IN SETUP';
+        $('modeLine').textContent = on ? (MODE_TEXT[mode] || 'MODE: ON') : 'MODE: -';
+
+        var apLine;
+        if (on) apLine = 'AP: ' + (s.ssid || '?') + (s.passphrase ? '  PASS: ' + s.passphrase : '');
+        else if (s.apSsid) apLine = 'SAVED AP CFG: ' + s.apSsid + (s.apPass ? '  PASS: ' + s.apPass : '');
+        else apLine = 'AP: -';
+        $('apLine').textContent = apLine;
+
+        var errLine = $('errorLine');
+        if (s.error) {
+            errLine.style.display = '';
+            errLine.textContent = 'ERR: ' + s.error;
+        } else {
+            errLine.style.display = 'none';
+            errLine.textContent = '';
+        }
+        $('eventLine').textContent = s.lastEvent || '...';
+
         $('startBtn').disabled = !!s.listening;
         $('stopBtn').disabled = !s.listening;
     }
