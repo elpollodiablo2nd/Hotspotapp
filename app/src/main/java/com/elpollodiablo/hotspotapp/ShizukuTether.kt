@@ -80,7 +80,7 @@ object ShizukuTether {
         } ?: return "cannot wrap tethering service"
         val latch = CountDownLatch(1)
         var result = -1
-        val callback = object : TetheringManager.StartTetheringCallback() {
+        val callback = object : TetheringManager.StartTetheringCallback {
             override fun onTetheringStarted() {
                 result = 0
                 latch.countDown()
@@ -92,7 +92,6 @@ object ShizukuTether {
             }
         }
         val request = TetheringManager.TetheringRequest.Builder(TetheringManager.TETHERING_WIFI)
-            .setShouldShowEntitlementUi(false)
             .build()
         val executor = Executor { command -> Handler(Looper.getMainLooper()).post(command) }
         return try {
@@ -108,7 +107,26 @@ object ShizukuTether {
     fun stopWifiTether(context: Context) {
         try {
             val tm = tetheringManagerAsShell(context) ?: return
-            tm.stopTethering(TetheringManager.TETHERING_WIFI)
+            val request = TetheringManager.TetheringRequest.Builder(TetheringManager.TETHERING_WIFI).build()
+            val executor = Executor { command -> Handler(Looper.getMainLooper()).post(command) }
+            for (method in TetheringManager::class.java.methods.filter { it.name == "stopTethering" }) {
+                val args = method.parameterTypes.map { type ->
+                    when {
+                        type == TetheringManager.TetheringRequest::class.java -> request
+                        type == Executor::class.java -> executor
+                        type.isInterface -> java.lang.reflect.Proxy.newProxyInstance(
+                            type.classLoader, arrayOf(type)
+                        ) { _, _, _ -> null }
+                        else -> null
+                    }
+                }.toTypedArray()
+                try {
+                    method.invoke(tm, *args)
+                    return
+                } catch (e: Exception) {
+                    Log.w(TAG, "stopTethering variant ${method.parameterTypes.joinToString(",") { it.simpleName }} failed", e)
+                }
+            }
         } catch (e: Exception) {
             Log.w(TAG, "stopTethering failed", e)
         }
