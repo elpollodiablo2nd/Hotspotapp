@@ -24,7 +24,7 @@ jobs:
       - name: Set up Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.10.2
+          gradle-version: 8.11.1
 
       - name: Install Android SDK components
         run: |
@@ -35,7 +35,7 @@ jobs:
             exit 1
           fi
           yes | "$SM" --licenses
-          "$SM" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          "$SM" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon

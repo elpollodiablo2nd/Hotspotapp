@@ -79,7 +79,7 @@ object ShizukuTether {
             null
         } ?: return "cannot wrap tethering service"
         val latch = CountDownLatch(1)
-        @Volatile var result = -1
+        var result = -1
         val callback = object : TetheringManager.StartTetheringCallback() {
             override fun onTetheringStarted() {
                 result = 0
