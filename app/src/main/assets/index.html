@@ -50,6 +50,7 @@
                 <div class="stat-item"><div class="stat-value" id="stDevice">-</div><div class="stat-label">DEVICE</div></div>
                 <div class="stat-item"><div class="stat-value" id="stBt">-</div><div class="stat-label">BT LINK</div></div>
                 <div class="stat-item"><div class="stat-value" id="stAp">-</div><div class="stat-label">HOTSPOT</div></div>
+                <div class="stat-item"><div class="stat-value" id="stShizuku">-</div><div class="stat-label">SHIZUKU</div></div>
             </div>
             <div class="stat-label" id="apLine">AP: -</div>
         </div>
@@ -74,6 +75,7 @@
 
         <div class="row">
             <button id="wifiBtn" class="btn-alt small">OPEN WI-FI PANEL</button>
+            <button id="shizukuBtn" class="btn-alt small" style="display:none">GRANT SHIZUKU PERMISSION</button>
         </div>
 
         <p class="hint" id="eventLine">...</p>
@@ -130,13 +132,23 @@
         bt.className = 'stat-value' + (s.deviceConnected ? ' ok' : '');
         ap.textContent = s.hotspotOn ? 'ON' : 'OFF';
         ap.className = 'stat-value' + (s.hotspotOn ? ' ok' : ' bad');
+        var sz = null;
+        try { sz = JSON.parse(PixelBridge.shizukuStatusJson() || 'null'); } catch (e) { sz = null; }
+        var stz = $('stShizuku');
+        if (sz) {
+            stz.textContent = !sz.binder ? 'OFF' : (sz.perm ? 'READY' : 'PERM?');
+            stz.className = 'stat-value' + ((sz.binder && sz.perm) ? ' ok' : ' bad');
+            $('shizukuBtn').style.display = (sz.binder && !sz.perm) ? '' : 'none';
+        }
         var expr = $('statusExpr');
         if (!s.listening) expr.innerHTML = 'STANDBY<span class="cursor"></span>';
+        else if (s.deviceConnected && s.hotspotOn && s.mode === 'tethered') expr.innerHTML = 'SHARING WIFI<span class="cursor"></span>';
         else if (s.deviceConnected && s.hotspotOn) expr.innerHTML = 'HOTSPOT ON<span class="cursor"></span>';
         else if (s.deviceConnected) expr.innerHTML = 'BT LINKED<span class="cursor"></span>';
         else expr.innerHTML = 'WAITING BT<span class="cursor"></span>';
         var ap = $('apLine');
-        if (s.hotspotOn && s.ssid) ap.textContent = 'AP: ' + s.ssid + (s.passphrase ? '  PASS: ' + s.passphrase : '') + (s.mode === 'local-only' ? '  [LOCAL-ONLY: NO INTERNET]' : '');
+        if (s.hotspotOn && s.mode === 'tethered') ap.textContent = 'INTERNET SHARED' + (s.ssid ? '  [' + s.ssid + ']' : '');
+        else if (s.hotspotOn && s.ssid) ap.textContent = 'AP: ' + s.ssid + (s.passphrase ? '  PASS: ' + s.passphrase : '') + (s.mode === 'local-only' ? '  [LOCAL-ONLY: NO INTERNET]' : '');
         else if (s.apSsid) ap.textContent = 'AP CFG: ' + s.apSsid + (s.apPass ? '  PASS: ' + s.apPass : '');
         else ap.textContent = 'AP: -';
         var line = s.lastEvent || '';
@@ -175,6 +187,11 @@
     });
 
     $('wifiBtn').addEventListener('click', function () { PixelBridge.openWifiPanel(); });
+
+    $('shizukuBtn').addEventListener('click', function () {
+        PixelBridge.requestShizukuPermission();
+        setTimeout(window.refreshStatus, 1500);
+    });
 
     function prefillAp() {
         var saved = null;

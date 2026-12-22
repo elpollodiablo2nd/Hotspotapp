@@ -49,6 +49,28 @@ Auto use case the local-only link is usually enough (the phone keeps its own mob
 if the client device itself needs internet, enable the system hotspot manually via
 **OPEN WI-FI PANEL**.
 
+## Real internet-sharing hotspot via Shizuku (optional, for locked bootloaders)
+
+Starting the full tethered hotspot requires `TETHER_PRIVILEGED`, which normal apps don't get.
+The app therefore integrates [Shizuku](https://github.com/RikkaApps/Shizuku): when MY_CAR's
+Bluetooth connects (i.e. when wireless Android Auto starts), the app first tries to start the
+**real Wi-Fi hotspot with internet** through Shizuku — Shizuku forwards the tethering binder
+call as the shell user, which holds `TETHER_PRIVILEGED`, so no root is needed. If Shizuku is not
+running or denies permission, the app falls back to the local-only hotspot described above.
+
+Setup once:
+1. Install **Shizuku 13.6.0 from GitHub releases** (the Play version is older and does not
+   survive reboots); start it via **Wireless debugging** (Developer options → Wireless
+   debugging → pair). On Android 13+ 13.6.0 can auto-start after reboot on a trusted Wi-Fi.
+2. In the Shizuku app, allow **Hotspot Link** in the authorized apps list — or just use the
+   **GRANT SHIZUKU PERMISSION** button inside Hotspot Link (the SHIZUKU tile shows OFF / PERM? /
+   READY).
+3. Exempt Shizuku and Hotspot Link from battery optimization.
+
+Then: BT connect → full hotspot ON (internet shared, screen shows `SHARING WIFI` /
+`INTERNET SHARED`); BT disconnect → hotspot OFF. After a reboot the listener restarts via
+`BootReceiver`, and tethering is re-enabled on the next car connection as long as Shizuku is up.
+
 ## Permissions
 
 | Permission | Why |
